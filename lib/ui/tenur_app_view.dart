@@ -6,6 +6,8 @@ import '../application/tenur_app_service.dart';
 import '../core/contracts/models.dart';
 import '../core/format/idr.dart';
 import '../domain/category_presets.dart';
+import '../platform/milestone_scheduler.dart';
+import '../platform/widget_snapshot_sync.dart';
 import '../theme/tenur_theme.dart';
 import 'tenur_widgets.dart';
 
@@ -23,6 +25,8 @@ class _TenurAppViewState extends State<TenurAppView> {
   List<TenurItem> _items = <TenurItem>[];
   final Map<String, ValuationSnapshot> _snapshots =
       <String, ValuationSnapshot>{};
+  final WidgetSnapshotSync _widgetSync = WidgetSnapshotSync();
+  final MilestoneScheduler _milestoneScheduler = MilestoneScheduler();
 
   @override
   void initState() {
@@ -35,6 +39,29 @@ class _TenurAppViewState extends State<TenurAppView> {
     final snapshots = <String, ValuationSnapshot>{};
     for (final item in items) {
       snapshots[item.id] = await widget.service.valuation(item.id);
+      if (item.status == ItemStatus.active ||
+          item.status == ItemStatus.simulating) {
+        await _milestoneScheduler.scheduleForItem(
+          itemId: item.id,
+          start: item.purchaseDate ?? DateTime.now(),
+          targetDays: item.targetDays,
+          breakEvenDays: snapshots[item.id]!.breakEvenDays,
+          coolingOffUntil: item.coolingOffUntil,
+        );
+      }
+    }
+    if (items.isNotEmpty) {
+      final pinned = items.firstWhere(
+        (item) => item.status == ItemStatus.active,
+        orElse: () => items.first,
+      );
+      final pinnedSnapshot = snapshots[pinned.id];
+      if (pinnedSnapshot != null) {
+        await _widgetSync.sync(
+          pinned.name,
+          '${formatIdr(pinnedSnapshot.currentCostPerDay)}/hari',
+        );
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -529,7 +556,7 @@ class _DetailPageState extends State<_DetailPage> {
   Future<void> _retire() async {
     ItemStatus? status;
     final resale = TextEditingController();
-    await showModalBottomSheet<void>(
+    final selected = await showModalBottomSheet<ItemStatus>(
         context: context,
         builder: (sheetContext) => StatefulBuilder(
             builder: (_, setSheetState) => Padding(
@@ -573,14 +600,14 @@ class _DetailPageState extends State<_DetailPage> {
                       ElevatedButton(
                           onPressed: status == null
                               ? null
-                              : () => Navigator.pop(sheetContext),
+                              : () => Navigator.pop(sheetContext, status),
                           child: const Text('Simpan penutupan')),
                     ]))));
-    if (status != null) {
+    if (selected != null) {
       final value =
           int.tryParse(resale.text.replaceAll('.', '').replaceAll(',', ''));
       _item =
-          await widget.service.retire(_item.id, status!, resaleValue: value);
+          await widget.service.retire(_item.id, selected, resaleValue: value);
       await _load();
       await widget.onChanged();
     }
