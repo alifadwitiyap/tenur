@@ -14,9 +14,12 @@ void tenurBackgroundCallback() {
 Future<void> initializeDailyWidgetRefresh() async {
   if (!Platform.isAndroid) return;
   await Workmanager().initialize(tenurBackgroundCallback, isInDebugMode: false);
+  final now = DateTime.now();
+  final nextMidnight = DateTime(now.year, now.month, now.day + 1);
   await Workmanager().registerPeriodicTask(
     'tenur-midnight-refresh',
     'tenur_widget_refresh',
     frequency: const Duration(hours: 24),
+    initialDelay: nextMidnight.difference(now),
   );
 }
