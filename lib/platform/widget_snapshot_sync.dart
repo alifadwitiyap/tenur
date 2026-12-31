@@ -1,12 +1,1 @@
-import 'dart:io';
-
-import 'package:home_widget/home_widget.dart';
-
-class WidgetSnapshotSync {
-  Future<void> sync(String title, String detail) async {
-    if (!Platform.isAndroid) return;
-    await HomeWidget.saveWidgetData('title', title);
-    await HomeWidget.saveWidgetData('detail', detail);
-    await HomeWidget.updateWidget(androidName: 'TenurWidgetProvider');
-  }
-}
+export 'widget_snapshot_sync_stub.dart' if (dart.library.io) 'widget_snapshot_sync_io.dart';
